@@ -66,6 +66,24 @@ class Lexers(unittest.TestCase):
     def test_unknown_stays_plain(self):
         self.assertIsNone(v.lexer_for(path="/r/notes.unknownext"))
 
+    def test_swift_types_and_attributes(self):
+        from pygments.token import Token
+        src = "@MainActor\nfinal class Model {\n  @Published var url: URL? = nil\n  let a = b @ c\n}\n"
+        for lexer in (v.lexer_for(path="/r/App.swift"), v.lexer_for(lang="swift")):
+            self.assertEqual(lexer.name, "Swift")
+            self.assertEqual(v.comment_prefix(lexer), "// ")
+            toks = list(v.lex(src, lexer))
+            self.assertEqual("".join(t for _, t in toks), src)  # nothing lost or reordered
+            kinds = {t: k for k, t in toks if t.strip()}
+            self.assertIs(kinds["MainActor"], Token.Name.Decorator)
+            self.assertIs(kinds["Published"], Token.Name.Decorator)
+            self.assertIs(kinds["URL"], Token.Name.Class)
+            self.assertIs(kinds["Model"], Token.Name.Class)
+            self.assertIs(kinds["url"], Token.Name.Variable)
+            self.assertEqual(toks.count((Token.Name.Decorator, "@")), 2)
+        self.assertTrue(v.token_style(Token.Name.Class).fg)
+        self.assertTrue(v.token_style(Token.Name.Variable).fg)
+
 
 class Columns(unittest.TestCase):
     def test_tabs_and_wide_characters(self):

@@ -55,7 +55,7 @@ from gitbin import GIT  # noqa: E402
 
 try:
     from pygments import lex
-    from pygments.lexers import get_lexer_by_name, get_lexer_for_filename
+    from pygments.lexers import SwiftLexer, get_lexer_by_name, get_lexer_for_filename
     from pygments.token import Token
     from pygments.util import ClassNotFound
 except ImportError:  # still works, without highlighting
@@ -77,7 +77,8 @@ DARK_SYNTAX = [  # IntelliJ Darcula / New UI dark; most specific first
     ("Name.Builtin.Pseudo", "#94558D", False), ("Name.Builtin", "#8888C6", False),
     ("Name.Function.Magic", "#B200B2", False), ("Name.Function", "#56A8F5", False),
     ("Name.Decorator", "#B3AE60", False), ("Name.Constant", "#C77DBB", False),
-    ("Name.Variable.Instance", "#C77DBB", False), ("Name.Tag", "#D5B778", False),
+    ("Name.Variable.Instance", "#C77DBB", False), ("Name.Variable", "#C77DBB", False),
+    ("Name.Class", "#5DB8A6", False), ("Name.Tag", "#D5B778", False),
     ("Name.Attribute", "#BABABA", False), ("Name.Entity", "#6AAB73", False),
     ("Name.Label", "#56A8F5", False), ("Operator.Word", "#CF8E6D", False),
     ("Generic.Inserted", "#6AAB73", False), ("Generic.Deleted", "#C75450", False),
@@ -91,7 +92,8 @@ LIGHT_SYNTAX = [  # IntelliJ Light
     ("Name.Builtin.Pseudo", "#94558D", False), ("Name.Builtin", "#000080", False),
     ("Name.Function.Magic", "#B200B2", False), ("Name.Function", "#00627A", False),
     ("Name.Decorator", "#9E880D", False), ("Name.Constant", "#871094", False),
-    ("Name.Variable.Instance", "#871094", False), ("Name.Tag", "#0033B3", False),
+    ("Name.Variable.Instance", "#871094", False), ("Name.Variable", "#871094", False),
+    ("Name.Class", "#00756E", False), ("Name.Tag", "#0033B3", False),
     ("Name.Attribute", "#174AD4", False), ("Name.Entity", "#067D17", False),
     ("Name.Label", "#00627A", False), ("Operator.Word", "#0033B3", False),
     ("Generic.Inserted", "#067D17", False), ("Generic.Deleted", "#C00000", False),
@@ -350,14 +352,42 @@ EXTRA_LEXERS = {
 }
 
 
+if lex is not None:
+    class FrexSwiftLexer(SwiftLexer):
+        """Pygments' Swift lexer, with the types and attributes it leaves plain.
+
+        It reads @MainActor as punctuation and a name, and any type it has no
+        list entry for (URL, Data, your own) as a bare name. Here an attribute
+        is a decorator, and a capitalised name is a type, as Swift names them.
+        """
+
+        def get_tokens_unprocessed(self, text: str) -> object:
+            at = None  # a held "@", until the next token says what it belongs to
+            for index, ttype, value in super().get_tokens_unprocessed(text):
+                if at is not None:
+                    attr = ttype in Token.Name or ttype in Token.Keyword
+                    yield at[0], Token.Name.Decorator if attr else at[1], "@"
+                    at = None
+                    if attr:
+                        yield index, Token.Name.Decorator, value
+                        continue
+                if ttype is Token.Punctuation and value == "@":
+                    at = (index, ttype)
+                    continue
+                if ttype is Token.Name and value[:1].isupper():
+                    ttype = Token.Name.Class
+                yield index, ttype, value
+            if at is not None:
+                yield at[0], at[1], "@"
+
+
 def lexer_for(path: "str | None" = None, lang: "str | None" = None) -> object:
     if lex is None:
         return None
     opts = dict(stripnl=False, stripall=False, ensurenl=False)
     try:
-        if lang:
-            return get_lexer_by_name(lang, **opts)
-        return get_lexer_for_filename(path, **opts)
+        found = get_lexer_by_name(lang, **opts) if lang else get_lexer_for_filename(path, **opts)
+        return FrexSwiftLexer(**opts) if type(found) is SwiftLexer else found
     except ClassNotFound:
         pass
     name = os.path.basename(path or "")
