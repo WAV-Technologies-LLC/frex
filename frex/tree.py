@@ -595,13 +595,19 @@ class Viewer:
         places.append((["-b", self.me, "--split", away, "--ratio", "70"], []))
         err = "nowhere to place the viewer"
         for opts, extra in places:
-            env = ["--env", "FREX_KEYLOG"] if os.environ.get("FREX_KEYLOG") else []  # debugging
+            # Passed with env(1), as lua/frex.lua does for the tree: not every
+            # Rex has `rex run --env`.
+            env = []
+            if os.environ.get("FREX_KEYLOG"):  # debugging
+                env.append("FREX_KEYLOG=" + os.environ["FREX_KEYLOG"])
             if not icons.enabled():
-                env += ["--env", "FREX_ICONS=0"]
+                env.append("FREX_ICONS=0")
             if os.environ.get("FREX_EXTERNAL_EDITOR") == "1":
-                env += ["--env", "FREX_EXTERNAL_EDITOR=1"]
+                env.append("FREX_EXTERNAL_EDITOR=1")
+            if env:
+                env.insert(0, "env")
             r = subprocess.run([self.bin, "run", "--json", "--focus=false", "--label", self.LABEL,
-                                *env, *opts, "--", *cmd, *extra], capture_output=True)
+                                *opts, "--", *env, *cmd, *extra], capture_output=True)
             if r.returncode == 0:
                 try:
                     return json.loads(r.stdout)["block_ids"][0], None
